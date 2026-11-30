@@ -4,6 +4,7 @@ import { App } from './app';
 
 describe('ShieldHer AI', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -92,6 +93,42 @@ describe('ShieldHer AI', () => {
     click('View the fake job action plan');
     await stable();
     expect(element.querySelector<HTMLSelectElement>('#plan-kind')?.value).toBe('job');
+  });
+
+  it('blocks future incident dates and accepts the current minute, past dates, and a blank date', async () => {
+    vi.setSystemTime(new Date(2026, 10, 30, 9, 30, 15));
+    const canvasContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const { element, stable, click } = await openScanner();
+    click('Incident report');
+    await stable();
+    const when = element.querySelector<HTMLInputElement>('#when')!;
+    const description = element.querySelector<HTMLTextAreaElement>('#description')!;
+    description.value = 'Fictional incident';
+    description.dispatchEvent(new Event('input'));
+    await stable();
+    expect(when.max).toBe('2026-11-30T09:30');
+
+    for (const value of ['2026-11-30T09:31', '2026-12-01T08:00']) {
+      when.value = value;
+      when.dispatchEvent(new Event('input'));
+      await stable();
+      expect(when.getAttribute('aria-invalid')).toBe('true');
+      expect(element.querySelector('#when-error')?.textContent).toContain('now or in the past');
+      click('Download PDF');
+      await stable();
+      expect(canvasContext).not.toHaveBeenCalled();
+    }
+
+    for (const value of ['2026-11-30T09:30', '2026-11-29T08:00', '']) {
+      canvasContext.mockClear();
+      when.value = value;
+      when.dispatchEvent(new Event('input'));
+      await stable();
+      expect(element.querySelector('#when-error')).toBeNull();
+      click('Download PDF');
+      await vi.waitFor(() => expect(canvasContext).toHaveBeenCalledWith('2d'));
+      await stable();
+    }
   });
 });
 

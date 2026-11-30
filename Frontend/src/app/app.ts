@@ -366,6 +366,16 @@ export class App implements OnInit {
     return { platform: '', when: '', description: '', original: '' };
   }
 
+  protected get incidentDateLimit(): string {
+    const now = new Date();
+    const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+    return localTime.toISOString().slice(0, 16);
+  }
+
+  protected get incidentDateIsFuture(): boolean {
+    return this.incident.when !== '' && new Date(this.incident.when).getTime() > Date.now();
+  }
+
   protected async attachEvidence(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -419,7 +429,7 @@ export class App implements OnInit {
   }
 
   protected async downloadReport(): Promise<void> {
-    if (!this.incident.description.trim() || this.exporting() || this.loadingEvidence()) return;
+    if (!this.incident.description.trim() || this.incidentDateIsFuture || this.exporting() || this.loadingEvidence()) return;
     this.exporting.set(true);
     this.reportError.set('');
     try {

@@ -204,6 +204,7 @@
           </div>
         }
         @case ('report') {
+          @let futureDate = incidentDateIsFuture;
           <section class="section-intro"><div class="tile-icon violet" aria-hidden="true">▤</div><h1>Incident report</h1><p>Organize what happened and download a copy you can share when you choose.</p></section>
           <div class="two-column">
             <section class="panel">
@@ -212,7 +213,14 @@
               <form class="form-layout report-form" (ngSubmit)="downloadReport()">
                 <div class="field-row">
                   <div class="field"><label for="platform">Platform</label><input id="platform" name="platform" [(ngModel)]="incident.platform" maxlength="100" placeholder="e.g. Instagram"></div>
-                  <div class="field"><label for="when">Date and time</label><input id="when" name="when" type="datetime-local" [(ngModel)]="incident.when"></div>
+                  <div class="field">
+                    <label for="when">Date and time</label>
+                    <input id="when" name="when" type="datetime-local" [(ngModel)]="incident.when" [attr.max]="incidentDateLimit"
+                      [attr.aria-invalid]="futureDate ? 'true' : null" [attr.aria-describedby]="futureDate ? 'when-error' : null">
+                    @if (futureDate) {
+                      <p id="when-error" class="notice error" role="alert">Enter a date and time that is now or in the past.</p>
+                    }
+                  </div>
                 </div>
                 <div class="field"><label for="description">What happened?</label><textarea id="description" name="description" rows="4" maxlength="5000" [(ngModel)]="incident.description" dir="auto" required></textarea></div>
                 <div class="field"><label for="original">Original message or link <small>optional</small></label><textarea id="original" name="original" rows="3" maxlength="4000" [(ngModel)]="incident.original" dir="auto"></textarea></div>
@@ -231,7 +239,7 @@
             <aside class="panel tips">
               <div class="tile-icon mint" aria-hidden="true">▤</div>
               @if (preview()) {
-                <h2>Report preview</h2><dl class="report-preview"><dt>Platform</dt><dd dir="auto">{{ incident.platform || '—' }}</dd><dt>Date and time</dt><dd>{{ incident.when || '—' }}</dd><dt>Description</dt><dd dir="auto">{{ incident.description || '—' }}</dd>
+                <h2>Report preview</h2><dl class="report-preview"><dt>Platform</dt><dd dir="auto">{{ incident.platform || '—' }}</dd><dt>Date and time</dt><dd>{{ futureDate ? '—' : (incident.when || '—') }}</dd><dt>Description</dt><dd dir="auto">{{ incident.description || '—' }}</dd>
                 @if (incident.original) { <dt>Original message or link</dt><dd dir="auto">{{ incident.original }}</dd> }
                 @if (includeAnalysis && analysis(); as result) { <dt>AI summary</dt><dd dir="auto">{{ result.summary }}</dd> }</dl>
                 @if (evidence(); as image) { <img class="preview-image" [src]="image.dataUrl" alt="Screenshot included in report"> }
