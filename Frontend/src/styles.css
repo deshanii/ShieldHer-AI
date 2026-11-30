@@ -1,3 +1,16 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+@import '@fontsource/noto-sans-sinhala/sinhala-400.css';
+@import '@fontsource/noto-sans-tamil/tamil-400.css';
+@import '@fontsource/noto-naskh-arabic/arabic-400.css';
+
+:root {
+  color-scheme: light;
+  font-family: 'Segoe UI', 'Noto Sans Sinhala', 'Noto Sans Tamil', 'Noto Naskh Arabic', system-ui, sans-serif;
+  color: #1e1833;
+  background: #f8f7fc;
+}
+body { margin: 0; min-width: 320px; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #8660e6; outline-offset: 3px; }
+::selection { color: #251150; background: #dbcbff; }
