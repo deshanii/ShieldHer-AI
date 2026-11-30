@@ -1,0 +1,56 @@
+[
+  {
+    "id": 1,
+    "country": "LK",
+    "category": "Cyber incident reporting",
+    "organization": "Sri Lanka CERT",
+    "contactInfo": "101",
+    "sourceUrl": "https://cert.gov.lk/report_incident",
+    "verifiedOn": "2026-11-27"
+  },
+  {
+    "id": 2,
+    "country": "LK",
+    "category": "Women and child safety",
+    "organization": "Sri Lanka Police · Children and Women’s Bureau",
+    "contactInfo": "109",
+    "sourceUrl": "https://www.police.lk/?page_id=1879",
+    "verifiedOn": "2026-11-27"
+  },
+  {
+    "id": 3,
+    "country": "LK",
+    "category": "Immediate danger",
+    "organization": "Sri Lanka Police Emergency",
+    "contactInfo": "119",
+    "sourceUrl": "https://www.police.lk/?p=14206",
+    "verifiedOn": "2026-11-27"
+  },
+  {
+    "id": 4,
+    "country": "PK",
+    "category": "Cybercrime reporting",
+    "organization": "National Cyber Crime Investigation Agency",
+    "contactInfo": "1799",
+    "sourceUrl": "https://complaint.nccia.gov.pk/",
+    "verifiedOn": "2026-11-27"
+  },
+  {
+    "id": 5,
+    "country": "PK",
+    "category": "Cyber harassment support",
+    "organization": "Digital Rights Foundation",
+    "contactInfo": "0800-39393",
+    "sourceUrl": "https://digitalrightsfoundation.pk/help-desk/",
+    "verifiedOn": "2026-11-27"
+  },
+  {
+    "id": 6,
+    "country": "PK",
+    "category": "Immediate danger",
+    "organization": "Pakistan Police Emergency",
+    "contactInfo": "15",
+    "sourceUrl": "https://www.nccia.gov.pk/contact.html",
+    "verifiedOn": "2026-11-27"
+  }
+]

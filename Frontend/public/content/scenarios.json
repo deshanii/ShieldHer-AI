@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "title": "The job offer that moves too fast",
+    "promptText": "A WhatsApp message promises high pay for a remote job. The sender says there are only two places left and asks for a photo of your national ID through an unfamiliar link.",
+    "optionA": "Send the ID photo so the offer doesn’t expire.",
+    "optionB": "Pause and look up the employer’s official contact details independently.",
+    "correctOption": "B",
+    "feedbackText": "An unexpected request for identification plus a short deadline is a warning sign. Verify the job through a channel you find yourself before sharing any details."
+  },
+  {
+    "id": 2,
+    "title": "The account threatening to share photos",
+    "promptText": "An unknown social media account threatens to send private or edited photos to your contacts unless you pay today.",
+    "optionA": "Save the messages if it is safe, get support, and use the platform’s reporting tools.",
+    "optionB": "Pay now and trust the account to stop contacting you.",
+    "correctOption": "A",
+    "feedbackText": "Payment gives you no control over what the sender does next. If it is safe to do so, keep copies, ask someone you trust for support, and follow official reporting guidance."
+  },
+  {
+    "id": 3,
+    "title": "The unexpected banking alert",
+    "promptText": "An SMS claims your account will be locked and asks you to use a link to enter your one-time password.",
+    "optionA": "Use the SMS link while the one-time password is still valid.",
+    "optionB": "Open the bank’s usual app or use a number you already trust to check your account.",
+    "correctOption": "B",
+    "feedbackText": "An OTP can authorize a payment or login. Use your normal banking app or a trusted contact number to check whether the warning is genuine."
+  },
+  {
+    "id": 4,
+    "title": "A friend with a new account",
+    "promptText": "An account with your friend’s photo says they lost access to their usual profile and need you to transfer money immediately.",
+    "optionA": "Contact your friend through a number or account you already know.",
+    "optionB": "Send a small amount first to see if the request is real.",
+    "correctOption": "A",
+    "feedbackText": "Profile photos and names are easy to copy. Checking with the person through a separate channel gives you a better way to confirm who is asking."
+  }
+]
