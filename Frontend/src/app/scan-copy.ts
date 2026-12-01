@@ -26,3 +26,25 @@ export const connectionGuidance: Record<Language, { summary: string; actionSteps
     actionSteps: ['نامعلوم لنکس نہ کھولیں اور ذاتی معلومات شیئر نہ کریں۔', 'کسی ایسے سرکاری ذریعے سے بھیجنے والے کی تصدیق کریں جو آپ نے خود تلاش کیا ہو۔'],
   },
 };
+export const resultCopy = {
+  en: {
+    title: 'Analysis result', flags: 'Warning signs', steps: 'What you can do',
+    verify: 'Verify the sender or request through a channel you find independently, even if few warning signs appear.',
+    offline: 'Check without AI', incident: 'What happened?', plan: 'Start action plan',
+  },
+  si: {
+    title: 'විශ්ලේෂණ ප්‍රතිඵලය', flags: 'අනතුරු ඇඟවීමේ ලකුණු', steps: 'ඔබට කළ හැකි දේ',
+    verify: 'අනතුරු ලකුණු අඩු වුවත්, ඔබම සොයාගත් වෙනත් මාර්ගයකින් පණිවිඩය එවූ පුද්ගලයා හෝ ඉල්ලීම තහවුරු කරන්න.',
+    offline: 'AI නොමැතිව පරීක්ෂා කරන්න', incident: 'සිදු වූයේ කුමක්ද?', plan: 'ක්‍රියා සැලැස්ම අරඹන්න',
+  },
+  ta: {
+    title: 'பகுப்பாய்வு முடிவு', flags: 'எச்சரிக்கை அறிகுறிகள்', steps: 'நீங்கள் செய்யக்கூடியவை',
+    verify: 'எச்சரிக்கை அறிகுறிகள் குறைவாக இருந்தாலும், நீங்களே கண்டறிந்த வேறொரு வழியில் அனுப்புநரை அல்லது கோரிக்கையைச் சரிபார்க்கவும்.',
+    offline: 'AI இல்லாமல் சரிபார்க்கவும்', incident: 'என்ன நடந்தது?', plan: 'செயல் திட்டத்தைத் தொடங்குங்கள்',
+  },
+  ur: {
+    title: 'تجزیے کا نتیجہ', flags: 'خطرے کی نشانیاں', steps: 'آپ کیا کر سکتے ہیں',
+    verify: 'خطرے کی نشانیاں کم بھی ہوں تو اپنے طور پر تلاش کیے گئے کسی دوسرے ذریعے سے بھیجنے والے یا درخواست کی تصدیق کریں۔',
+    offline: 'اے آئی کے بغیر جانچیں', incident: 'کیا ہوا؟', plan: 'عملی منصوبہ شروع کریں',
+  },
+} as const;

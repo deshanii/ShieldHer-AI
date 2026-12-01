@@ -41,17 +41,35 @@
             <section class="panel">
               <div class="panel-head">
                 <div class="tile-icon violet" aria-hidden="true">⌕</div>
-                <div><h2>Message scanner</h2><p>Check text, a suspicious link, or a message someone sent you.</p></div>
+                <div><h2>Message scanner</h2><p>Check a message, suspicious link, or screenshot.</p></div>
               </div>
-              <form (ngSubmit)="scan()" class="form-layout">
+              <form (ngSubmit)="scanPreview === null ? prepareScan() : scan()" class="form-layout">
                 <div class="label-row"><label for="scan-input">Message or link</label><button type="button" class="text-button" (click)="loadSample()" [disabled]="scanning()">Try a sample</button></div>
-                <textarea id="scan-input" name="scan-input" rows="5" maxlength="4000" [attr.dir]="'auto'" [(ngModel)]="input" placeholder="Paste the message or link here…" required></textarea>
-                <div class="input-meta"><span>Remove names, phone numbers, ID numbers, and other personal details before sending text to Google Gemini.</span><span>{{ input.length }}/4000</span></div>
+                <textarea id="scan-input" name="scan-input" rows="5" maxlength="4000" [attr.dir]="'auto'" [ngModel]="input" (ngModelChange)="updateScanInput($event)" [disabled]="scanning()" placeholder="Paste the message or link here…"></textarea>
+                <div class="field">
+                  <label for="scan-screenshot">Screenshot (PNG, JPEG, or WebP, up to 8 MB)</label>
+                  <input id="scan-screenshot" type="file" accept="image/png,image/jpeg,image/webp" (change)="attachScanImage($event)" [disabled]="scanning()">
+                  @if (loadingScanImage()) { <p role="status">Preparing screenshot…</p> }
+                  @if (scanImageError()) { <p role="alert">{{ scanImageError() }}</p> }
+                  @if (scanImage(); as image) {
+                    <div class="attachment">
+                      <img [src]="image.dataUrl" alt="Screenshot to analyze">
+                      <button type="button" class="text-button" (click)="removeScanImage()" [disabled]="scanning()">Remove screenshot</button>
+                    </div>
+                    <p class="fine-print">The visible screenshot will be sent to Google Gemini when you confirm. Crop or cover private details before attaching it.</p>
+                  }
+                </div>
+                <div class="input-meta"><span>Review the text before sending it to Google Gemini.</span><span>{{ input.length }}/4000</span></div>
+                @if (scanPreview !== null && input.trim()) {
+                  <label for="scan-preview">Text to send to Google Gemini</label>
+                  <textarea id="scan-preview" name="scan-preview" rows="5" maxlength="4000" dir="auto" [(ngModel)]="scanPreview" [disabled]="scanning()"></textarea>
+                  <p class="fine-print">We mask common email, phone and ID patterns and keep only the host of web links. Remove any remaining names, codes or personal details before sending.</p>
+                }
                 <div class="scan-actions">
                   <div class="field"><label for="language">Result language</label><select id="language" name="language" [(ngModel)]="language" [disabled]="scanning()">
                     @for (item of languages; track item.id) { <option [value]="item.id">{{ item.label }}</option> }
                   </select></div>
-                  <button class="primary" type="submit" [disabled]="scanning() || !input.trim()"><span aria-hidden="true">✦</span> {{ scanning() ? 'Analyzing message…' : 'Analyze message' }}</button>
+                  <button class="primary" type="submit" [disabled]="scanning() || loadingScanImage() || (!(scanPreview ?? input).trim() && !scanImage())"><span aria-hidden="true">✦</span> {{ scanning() ? 'Analyzing…' : scanPreview === null ? 'Review before sending' : 'Send and analyze' }}</button>
                 </div>
               </form>
             </section>
@@ -63,15 +81,25 @@
                 <li><span aria-hidden="true">↪</span><div><strong>Unexpected links</strong><p>Check the sender through a channel you trust.</p></div></li>
                 <li><span aria-hidden="true">◇</span><div><strong>Requests for private info</strong><p>Keep passwords, OTPs, and ID photos private.</p></div></li>
               </ul>
+              <button #manualCheck type="button" class="text-button" [attr.aria-expanded]="selfCheck()" aria-controls="manual-check" (click)="selfCheck.set(!selfCheck())">Check without AI</button>
+              <div id="manual-check" [hidden]="!selfCheck()">
+                @for (question of selfCheckQuestions; track question.text; let index = $index) {
+                  <label class="checkbox"><input type="checkbox" [checked]="selfCheckAnswers()[index] ?? false"
+                    (change)="setSelfCheckAnswer(index, $any($event.target).checked)"> {{ question.text }}</label>
+                }
+                <p>Pause and verify the request independently if any of these apply.</p>
+                <button type="button" class="secondary" (click)="openActionPlan(suggestedSelfCheckPlan)">
+                  {{ suggestedSelfCheckPlan === 'general' ? 'Open general action plan' : 'Open ' + actionPlans[suggestedSelfCheckPlan].label + ' plan' }}
+                </button>
+              </div>
               <button type="button" class="text-button" (click)="navigate('practice')">Try a practice scenario</button>
             </aside>
           </div>
           @if (analysis(); as result) {
             <section class="panel result" aria-live="polite">
               <div class="section-head">
-                <div><h2>Analysis result</h2><div class="risk" [class.high]="result.riskLevel === 'HIGH'" [class.medium]="result.riskLevel === 'MEDIUM'" [class.low]="result.riskLevel === 'LOW'">
+                <div><h2 [attr.lang]="resultLanguage">{{ resultCopy[resultLanguage].title }}</h2><div class="risk" [class.high]="result.riskLevel === 'HIGH'" [class.medium]="result.riskLevel === 'MEDIUM'" [class.low]="result.riskLevel === 'LOW'">
                   <span [attr.lang]="resultLanguage">{{ riskLabels[resultLanguage][result.riskLevel] }}</span>
-                  @if (result.riskScore !== null && result.riskLevel !== 'UNAVAILABLE') { <span>{{ result.riskScore }}/100</span> }
                 </div></div>
                 <button type="button" class="secondary" (click)="readAloud()">{{ speaking() ? 'Stop audio' : 'Read aloud' }}</button>
               </div>
@@ -79,13 +107,20 @@
               <div [attr.lang]="resultLanguage" [attr.dir]="resultLanguage === 'ur' ? 'rtl' : 'ltr'">
                 <p class="summary">{{ result.summary }}</p>
                 <div class="result-columns">
-                  @if (result.redFlags.length) { <div><h3>Warning signs</h3><ul>@for (flag of result.redFlags; track $index) { <li>{{ flag }}</li> }</ul></div> }
-                  <div><h3>What you can do</h3><ul>@for (step of result.actionSteps; track $index) { <li>{{ step }}</li> }</ul></div>
+                  @if (result.redFlags.length) { <div><h3>{{ resultCopy[resultLanguage].flags }}</h3><ul>@for (flag of result.redFlags; track $index) { <li>{{ flag }}</li> }</ul></div> }
+                  <div><h3>{{ resultCopy[resultLanguage].steps }}</h3><ul>@for (step of result.actionSteps; track $index) { <li>{{ step }}</li> }</ul></div>
                 </div>
               </div>
-              <p class="fine-print">Use these suggestions as a starting point and verify important details independently.</p>
+              <p class="fine-print" [attr.lang]="resultLanguage" dir="auto">{{ resultCopy[resultLanguage].verify }}</p>
               <div class="button-row safety-actions">
-                <button type="button" class="primary" (click)="openActionPlan()">Start action plan</button>
+                @if (result.riskLevel === 'UNAVAILABLE') {
+                  <button type="button" class="secondary" (click)="selfCheck.set(true); manualCheck.focus()">{{ resultCopy[resultLanguage].offline }}</button>
+                }
+                <label for="scan-plan">{{ resultCopy[resultLanguage].incident }}</label>
+                <select id="scan-plan" [ngModel]="selectedScanPlan()" (ngModelChange)="selectedScanPlan.set($event)">
+                  @for (option of actionPlanOptions; track option[0]) { <option [ngValue]="option[0]">{{ option[1].label }}</option> }
+                </select>
+                <button type="button" class="primary" (click)="openActionPlan(selectedScanPlan())">{{ resultCopy[resultLanguage].plan }}</button>
               </div>
             </section>
           }
@@ -231,10 +266,27 @@
                 @if (reportError()) { <p class="notice error" role="alert">{{ reportError() }}</p> }
                 <div class="button-row">
                   <button type="button" class="secondary" [attr.aria-expanded]="preview()" (click)="preview.set(!preview())">{{ preview() ? 'Hide preview' : 'Preview' }}</button>
-                  <button type="submit" class="primary" [disabled]="!incident.description.trim() || exporting() || loadingEvidence()">{{ exporting() ? 'Preparing PDF…' : 'Download PDF' }}</button>
-                  <button type="button" class="text-button" (click)="clearReport()">Clear form</button>
+                  <button type="button" class="secondary" (click)="addTimelineEntry()" [disabled]="!incident.description.trim() || futureDate || exporting() || loadingEvidence()">Add to timeline</button>
+                  <button type="submit" class="primary" [disabled]="(!incident.description.trim() && !timeline().length) || futureDate || exporting() || loadingEvidence()">{{ exporting() ? 'Preparing PDF…' : 'Download PDF' }}</button>
+                  <button type="button" class="text-button" (click)="clearReport()" [disabled]="exporting()">Clear report</button>
                 </div>
               </form>
+              @if (timeline().length) {
+                <section aria-labelledby="timeline-heading">
+                  <h3 id="timeline-heading">Incident timeline</h3>
+                  <ol>
+                    @for (entry of orderedTimeline; track entry; let index = $index) {
+                      <li>
+                        <strong>{{ entry.platform || 'Incident' }} · {{ entry.when ? entry.when.replace('T', ' ') : 'Date and time not entered' }}</strong>
+                        <p dir="auto">{{ entry.description }}</p>
+                        @if (entry.original) { <p dir="auto">{{ entry.original }}</p> }
+                        @if (entry.image; as image) { <img class="preview-image" [src]="image.dataUrl" alt="Screenshot for this incident"> }
+                        <button type="button" class="text-button" [attr.aria-label]="'Remove timeline entry ' + (index + 1)" (click)="removeTimelineEntry(entry)" [disabled]="exporting()">Remove entry</button>
+                      </li>
+                    }
+                  </ol>
+                </section>
+              }
             </section>
             <aside class="panel tips">
               <div class="tile-icon mint" aria-hidden="true">▤</div>

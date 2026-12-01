@@ -1,7 +1,7 @@
 import { Component, HostListener, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { exportReport, EvidenceImage } from './report-pdf';
-import { connectionGuidance, Language, Risk, riskLabels } from './scan-copy';
+import { exportReport, EvidenceImage, ReportEntry } from './report-pdf';
+import { connectionGuidance, Language, Risk, riskLabels, resultCopy } from './scan-copy';
 import { actionPlans, ActionPlanKind, redFlagPhrases, reportingCategories, ReportingCountry } from './safety-practice';
 
 type Screen = 'scan' | 'practice' | 'action-plan' | 'report' | 'help';
@@ -69,6 +69,7 @@ export class App implements OnInit {
     (item): item is { id: ReportingCountry; label: string } => item.id !== 'ALL',
   );
   protected readonly actionPlanOptions = Object.entries(actionPlans);
+  protected readonly actionPlans = actionPlans;
   protected readonly planKind = signal<ActionPlanKind>('general');
   protected readonly planCountry = signal<ReportingCountry>('LK');
   protected readonly planChecks = signal<Partial<Record<ActionPlanKind, boolean[]>>>({});
@@ -78,9 +79,26 @@ export class App implements OnInit {
   protected readonly selectedPhrase = signal<(typeof redFlagPhrases)[number] | null>(null);
   protected readonly checkInBody = 'Hi, could you check in with me when you have a moment? Thank you.';
   protected input = '';
+  protected readonly scanImage = signal<EvidenceImage | null>(null);
+  protected readonly loadingScanImage = signal(false);
+  protected readonly scanImageError = signal('');
+  private scanImageSelection = 0;
+  protected scanPreview: string | null = null;
+  protected readonly selectedScanPlan = signal<ActionPlanKind>('general');
+  protected readonly selfCheck = signal(false);
+  protected readonly selfCheckQuestions = [
+    { text: 'The sender pressures me to act quickly.', plan: 'general' },
+    { text: 'I received an unexpected link or request for private information.', plan: 'general' },
+    { text: 'A job offer asks me to pay or send an ID photo.', plan: 'job' },
+    { text: 'Someone is pretending to be a person or organization I know.', plan: 'impersonation' },
+    { text: 'Someone threatens to share private information or images.', plan: 'blackmail' },
+    { text: 'I see logins or changes to my account that I did not make.', plan: 'account' },
+  ] as const;
+  protected readonly selfCheckAnswers = signal<Partial<Record<number, boolean>>>({});
   protected language: Language = 'en';
   protected resultLanguage: Language = 'en';
   protected readonly riskLabels = riskLabels;
+  protected readonly resultCopy = resultCopy;
   protected analysis = signal<Analysis | null>(null);
   protected scanning = signal(false);
   protected voiceStatus = signal('');
@@ -94,6 +112,7 @@ export class App implements OnInit {
   protected scenarioIndex = 0;
   protected answers = signal<Partial<Record<number, Choice>>>({});
   protected incident: Incident = this.emptyIncident();
+  protected readonly timeline = signal<ReportEntry[]>([]);
   protected evidence = signal<EvidenceImage | null>(null);
   protected includeAnalysis = false;
   protected preview = signal(false);
@@ -138,12 +157,15 @@ export class App implements OnInit {
   protected quickExit(event?: Event): void {
     event?.preventDefault();
     this.scanRequest?.abort();
+    this.removeScanImage();
     this.stopSpeaking();
     this.input = '';
+    this.scanPreview = null;
+    this.selfCheck.set(false);
+    this.selfCheckAnswers.set({});
+    this.selectedScanPlan.set('general');
     this.analysis.set(null);
-    this.incident = this.emptyIncident();
-    this.removeEvidence();
-    this.includeAnalysis = false;
+    this.clearReport();
     this.recipient = '';
     this.checkInCode = '';
     this.planKind.set('general');
@@ -159,11 +181,68 @@ export class App implements OnInit {
       ur: 'فوری! گھر سے ڈیٹا انٹری کی نوکری، ہفتے کے 85,000 روپے۔ صرف دو جگہیں باقی ہیں۔ درخواست دینے کے لیے آج ہی اپنے شناختی کارڈ کی تصویر بھیجیں: https://jobs.example/apply',
     };
     this.input = samples[this.language];
+    this.scanPreview = null;
+    this.selectedScanPlan.set('job');
+  }
+
+  protected updateScanInput(value: string): void {
+    this.input = value;
+    this.scanPreview = null;
+    this.selectedScanPlan.set('general');
+  }
+
+  protected async attachScanImage(event: Event): Promise<void> {
+    const picker = event.target as HTMLInputElement;
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (!file || this.scanning()) return;
+    this.removeScanImage();
+    const selection = this.scanImageSelection;
+    this.loadingScanImage.set(true);
+    try {
+      const image = await this.prepareScreenshot(file, 2000);
+      if (image.dataUrl.split(',', 2)[1].length > 2_000_000) {
+        throw new Error('This screenshot is too detailed to send. Try cropping it to the message.');
+      }
+      if (selection === this.scanImageSelection) this.scanImage.set(image);
+    } catch (error) {
+      if (selection === this.scanImageSelection) {
+        this.scanImageError.set(error instanceof Error ? error.message : 'Could not read that screenshot.');
+      }
+    } finally {
+      if (selection === this.scanImageSelection) this.loadingScanImage.set(false);
+    }
+  }
+
+  protected removeScanImage(): void {
+    this.scanImageSelection++;
+    this.scanPreview = null;
+    this.scanImage.set(null);
+    this.scanImageError.set('');
+    this.loadingScanImage.set(false);
+  }
+
+  protected prepareScan(): void {
+    if ((!this.input.trim() && !this.scanImage()) || this.scanning() || this.loadingScanImage()) return;
+    this.scanPreview = this.input.trim()
+      .replace(/https?:\/\/[^\s<>"']+|[\w.%+-]+@[\w.-]+\.[a-z]{2,}|(?<![\p{L}\p{N}])\+?\p{Nd}(?:[ -]?\p{Nd}){8,14}[vVxX]?(?![\p{L}\p{N}])/giu, (value) => {
+        if (/^https?:\/\//i.test(value)) {
+          try {
+            const url = new URL(value);
+            return url.origin + (url.pathname === '/' && !url.search && !url.hash ? '' : '/[link details removed]');
+          } catch {
+            return '[link removed]';
+          }
+        }
+        return value.includes('@') ? '[email removed]' : '[number removed]';
+      }).slice(0, 4000);
   }
 
   protected async scan(): Promise<void> {
-    const content = this.input.trim();
-    if (!content || this.scanning()) return;
+    if (this.scanPreview === null || this.scanning() || this.loadingScanImage()) return;
+    const content = this.scanPreview.trim();
+    const screenshot = this.scanImage()?.dataUrl.split(',', 2)[1];
+    if (!content && !screenshot) return;
     this.stopSpeaking();
     this.analysis.set(null);
     this.scanning.set(true);
@@ -174,12 +253,13 @@ export class App implements OnInit {
       const response = await fetch('/api/v1/threat/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, language: this.resultLanguage }),
+        body: JSON.stringify({ content, screenshot, language: this.resultLanguage }),
         signal: controller.signal,
         cache: 'no-store',
       });
       if (!response.ok) throw new Error('Scan failed');
-      this.analysis.set(await response.json() as Analysis);
+      const result = await response.json() as Analysis;
+      if (!controller.signal.aborted) this.analysis.set(result);
     } catch {
       if (!controller.signal.aborted) {
         this.analysis.set({
@@ -385,26 +465,8 @@ export class App implements OnInit {
     this.loadingEvidence.set(true);
     this.reportError.set('');
     try {
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
-        throw new Error('Choose a PNG, JPEG, or WebP screenshot up to 8 MB.');
-      }
-      const bitmap = await createImageBitmap(file);
-      try {
-        const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Image processing is unavailable on this device.');
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        if (selection === this.evidenceSelection) {
-          this.evidence.set({ dataUrl: canvas.toDataURL('image/jpeg', 0.9), width: canvas.width, height: canvas.height });
-        }
-      } finally {
-        bitmap.close();
-      }
+      const image = await this.prepareScreenshot(file, 1400);
+      if (selection === this.evidenceSelection) this.evidence.set(image);
     } catch (error) {
       if (selection === this.evidenceSelection) {
         this.reportError.set(error instanceof Error ? error.message : 'Could not read that image.');
@@ -414,29 +476,92 @@ export class App implements OnInit {
     }
   }
 
+  private async prepareScreenshot(file: File, maxDimension: number): Promise<EvidenceImage> {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      throw new Error('Choose a PNG, JPEG, or WebP screenshot up to 8 MB.');
+    }
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Image processing is unavailable on this device.');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return { dataUrl: canvas.toDataURL('image/jpeg', 0.9), width: canvas.width, height: canvas.height };
+    } finally {
+      bitmap.close();
+    }
+  }
+
   protected removeEvidence(): void {
     this.evidenceSelection++;
     this.loadingEvidence.set(false);
     this.evidence.set(null);
   }
 
+  protected get orderedTimeline(): ReportEntry[] {
+    return this.sortTimeline(this.timeline());
+  }
+
+  protected get suggestedSelfCheckPlan(): ActionPlanKind {
+    const answers = this.selfCheckAnswers();
+    return this.selfCheckQuestions.find((item, index) => item.plan !== 'general' && answers[index])?.plan ?? 'general';
+  }
+
+  protected setSelfCheckAnswer(index: number, checked: boolean): void {
+    this.selfCheckAnswers.update((answers) => ({ ...answers, [index]: checked }));
+  }
+
+  protected addTimelineEntry(): void {
+    if (!this.incident.description.trim() || this.incidentDateIsFuture || this.loadingEvidence() || this.exporting()) return;
+    this.timeline.update((entries) => [...entries, { ...this.incident, image: this.evidence() }]);
+    this.clearReportDraft();
+  }
+
+  protected removeTimelineEntry(entry: ReportEntry): void {
+    this.timeline.update((entries) => entries.filter((item) => item !== entry));
+  }
+
   protected clearReport(): void {
+    this.timeline.set([]);
+    this.includeAnalysis = false;
+    this.clearReportDraft();
+  }
+
+  private clearReportDraft(): void {
     this.incident = this.emptyIncident();
     this.removeEvidence();
-    this.includeAnalysis = false;
     this.preview.set(false);
     this.reportError.set('');
   }
 
+  private sortTimeline(entries: ReportEntry[]): ReportEntry[] {
+    return [...entries].sort((left, right) => {
+      if (!left.when) return right.when ? 1 : 0;
+      if (!right.when) return -1;
+      return left.when.localeCompare(right.when);
+    });
+  }
+
   protected async downloadReport(): Promise<void> {
-    if (!this.incident.description.trim() || this.incidentDateIsFuture || this.exporting() || this.loadingEvidence()) return;
+    if (this.incidentDateIsFuture || this.exporting() || this.loadingEvidence()) return;
+    const entries = [...this.timeline()];
+    if (this.incident.description.trim()) entries.push({ ...this.incident, image: this.evidence() });
+    if (!entries.length) return;
+    if (!this.incident.description.trim() && (this.incident.platform || this.incident.when || this.incident.original || this.evidence())) {
+      this.reportError.set('Add a description to include the current entry in the report.');
+      return;
+    }
     this.exporting.set(true);
     this.reportError.set('');
     try {
       await exportReport({
-        ...this.incident,
+        entries: this.sortTimeline(entries),
         analysis: this.includeAnalysis ? this.analysis()?.summary : undefined,
-        image: this.evidence(),
       });
     } catch {
       this.reportError.set('Could not create the PDF. Try another browser or a smaller screenshot.');

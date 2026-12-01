@@ -4,17 +4,16 @@ export interface EvidenceImage {
   height: number;
 }
 
-interface Report {
+export interface ReportEntry {
   platform: string;
   when: string;
   description: string;
   original: string;
-  analysis?: string;
   image: EvidenceImage | null;
 }
 
 // Browser text rendering preserves Arabic joining and South Asian glyph shaping.
-export async function exportReport(report: Report): Promise<void> {
+export async function exportReport(report: { entries: ReportEntry[]; analysis?: string }): Promise<void> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ compress: true });
   const canvas = document.createElement('canvas');
@@ -103,22 +102,30 @@ export async function exportReport(report: Report): Promise<void> {
   ]);
   startPage();
   field('Prepared', new Date().toLocaleString(undefined, { timeZoneName: 'short' }));
-  if (report.platform) field('Platform', report.platform);
-  if (report.when) field('Incident date and time', report.when.replace('T', ' ') + ' (as entered)');
-  field('What happened', report.description);
-  if (report.original) field('Original message or link', report.original);
-  if (report.analysis) field('AI-generated guidance', report.analysis);
-  if (report.image) {
-    const screenshot = new Image();
-    screenshot.src = report.image.dataUrl;
-    await screenshot.decode();
-    const scale = Math.min(1, textWidth / report.image.width, 1260 / report.image.height);
-    const width = report.image.width * scale;
-    const height = report.image.height * scale;
-    ensureSpace(height + 65);
-    drawText('Screenshot copy', true);
-    context.drawImage(screenshot, margin, y, width, height);
+  for (const [index, entry] of report.entries.entries()) {
+    if (report.entries.length > 1) {
+      ensureSpace(180);
+      drawText('Timeline entry ' + (index + 1), true);
+      if (!entry.when) drawText('Date and time not entered');
+    }
+    if (entry.platform) field('Platform', entry.platform);
+    if (entry.when) field('Incident date and time', entry.when.replace('T', ' ') + ' (as entered)');
+    field('What happened', entry.description);
+    if (entry.original) field('Original message or link', entry.original);
+    if (entry.image) {
+      const screenshot = new Image();
+      screenshot.src = entry.image.dataUrl;
+      await screenshot.decode();
+      const scale = Math.min(1, textWidth / entry.image.width, 1260 / entry.image.height);
+      const width = entry.image.width * scale;
+      const height = entry.image.height * scale;
+      ensureSpace(height + 65);
+      drawText('Screenshot copy', true);
+      context.drawImage(screenshot, margin, y, width, height);
+      y += height + 22;
+    }
   }
+  if (report.analysis) field('AI-generated guidance', report.analysis);
   savePage();
   pdf.save('shieldher-incident-' + new Date().toISOString().slice(0, 10) + '.pdf');
 }
