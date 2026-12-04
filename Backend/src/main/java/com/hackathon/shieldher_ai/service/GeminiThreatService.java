@@ -6,11 +6,14 @@ import com.hackathon.shieldher_ai.dto.ThreatAnalysisRequest;
 import com.hackathon.shieldher_ai.dto.ThreatAnalysisResponse;
 import com.hackathon.shieldher_ai.entity.ThreatAnalytic;
 import com.hackathon.shieldher_ai.repository.ThreatAnalyticRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -22,6 +25,7 @@ import java.util.Set;
 
 @Service
 public class GeminiThreatService {
+    private static final Logger logger = LoggerFactory.getLogger(GeminiThreatService.class);
     private static final Set<String> RISK_LEVELS = Set.of("LOW", "MEDIUM", "HIGH");
     private static final Map<String, String> LANGUAGES = Map.of(
             "en", "English", "si", "Sinhala", "ta", "Tamil", "ur", "Urdu"
@@ -50,7 +54,7 @@ public class GeminiThreatService {
                                @Value("${gemini.api.key}") String apiKey, @Value("${gemini.api.url}") String apiUrl) {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(15));
+        factory.setReadTimeout(Duration.ofSeconds(45));
         this.restClient = RestClient.builder().requestFactory(factory).build();
         this.objectMapper = objectMapper;
         this.threatAnalyticRepository = threatAnalyticRepository;
@@ -70,6 +74,7 @@ public class GeminiThreatService {
         }
         if (request.getScreenshot() != null) {
             parts.add(Map.of("inline_data", Map.of("mime_type", "image/jpeg", "data", request.getScreenshot())));
+            parts.add(Map.of("text", "Analyze the visible message in the attached screenshot for digital safety warning signs."));
         }
         Map<String, Object> body = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instructions(LANGUAGES.get(language))))),
@@ -86,11 +91,25 @@ public class GeminiThreatService {
                     .retrieve()
                     .body(String.class);
             JsonNode result = objectMapper.readTree(response).path("candidates").path(0);
-            if (!"STOP".equals(result.path("finishReason").asText())) return unavailable(language);
-            String json = result.path("content").path("parts").path(0).path("text").asText();
-            analysis = objectMapper.readValue(json, ThreatAnalysisResponse.class);
-            if (!valid(analysis)) return unavailable(language);
+            if (!"STOP".equals(result.path("finishReason").asText())) {
+                logger.warn("Gemini scan did not finish normally");
+                return unavailable(language);
+            }
+            var json = new StringBuilder();
+            for (JsonNode part : result.path("content").path("parts")) {
+                if (!part.path("thought").asBoolean()) json.append(part.path("text").asText(""));
+            }
+            analysis = objectMapper.readValue(json.toString(), ThreatAnalysisResponse.class);
+            if (!valid(analysis)) {
+                logger.warn("Gemini scan returned an unexpected result format");
+                return unavailable(language);
+            }
+        } catch (RestClientResponseException failure) {
+            logger.warn("Gemini scan returned HTTP {}", failure.getStatusCode().value());
+            return unavailable(language);
         } catch (Exception failure) {
+            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+            logger.warn("Gemini scan failed ({})", cause.getClass().getSimpleName());
             return unavailable(language);
         }
         logSuccessfulScan(analysis.getRiskLevel(), LANGUAGES.get(language));
