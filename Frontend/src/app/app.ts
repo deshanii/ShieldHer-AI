@@ -2,7 +2,7 @@ import { Component, HostListener, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { exportReport, EvidenceImage, ReportEntry } from './report-pdf';
 import { connectionGuidance, Language, Risk, riskLabels, resultCopy } from './scan-copy';
-import { actionPlans, ActionPlanKind, redFlagPhrases, reportingCategories, ReportingCountry } from './safety-practice';
+import { actionPlans, ActionPlanKind, redFlagPhrases, redFlagTranslations, reportingCategories, ReportingCountry, sinhalaJobActionPlan } from './safety-practice';
 
 type Screen = 'scan' | 'practice' | 'action-plan' | 'report' | 'help';
 type Choice = 'A' | 'B';
@@ -68,12 +68,14 @@ export class App implements OnInit {
   protected readonly reportingCountries = this.countries.filter(
     (item): item is { id: ReportingCountry; label: string } => item.id !== 'ALL',
   );
-  protected readonly actionPlanOptions = Object.entries(actionPlans);
+  protected readonly actionPlanOptions = Object.keys(actionPlans) as ActionPlanKind[];
   protected readonly actionPlans = actionPlans;
   protected readonly planKind = signal<ActionPlanKind>('general');
+  private actionPlanLanguage: Language | null = null;
   protected readonly planCountry = signal<ReportingCountry>('LK');
   protected readonly planChecks = signal<Partial<Record<ActionPlanKind, boolean[]>>>({});
   protected readonly redFlagPhrases = redFlagPhrases;
+  protected practiceLanguageOverride: Language | null = null;
   protected readonly flagTotal = redFlagPhrases.filter((phrase) => phrase.isWarning).length;
   protected readonly foundFlags = signal<readonly string[]>([]);
   protected readonly selectedPhrase = signal<(typeof redFlagPhrases)[number] | null>(null);
@@ -392,13 +394,34 @@ export class App implements OnInit {
     }
   }
 
-  protected openActionPlan(kind: ActionPlanKind = 'general'): void {
+  protected phraseCopy(phrase: (typeof redFlagPhrases)[number]): { text: string; feedback: string } {
+    return this.practiceLanguage === 'si' ? phrase : redFlagTranslations[this.practiceLanguage][phrase.id];
+  }
+
+  protected get practiceLanguage(): Language {
+    return this.practiceLanguageOverride ?? this.language;
+  }
+
+  protected get scannerLanguageLabel(): string {
+    return this.languages.find((item) => item.id === this.language)?.label ?? 'English';
+  }
+
+  protected openActionPlan(kind: ActionPlanKind = 'general', language: Language = this.language): void {
+    this.actionPlanLanguage = language;
     this.planKind.set(kind);
     this.navigate('action-plan');
   }
 
   protected get currentPlan() {
-    return actionPlans[this.planKind()];
+    return this.planContent(this.planKind());
+  }
+
+  protected get currentPlanLanguage(): Language {
+    return this.planKind() === 'job' && (this.actionPlanLanguage ?? this.language) === 'si' ? 'si' : 'en';
+  }
+
+  protected planContent(kind: ActionPlanKind, language = this.actionPlanLanguage ?? this.language) {
+    return kind === 'job' && language === 'si' ? sinhalaJobActionPlan : actionPlans[kind];
   }
 
   protected get completedPlanSteps(): number {

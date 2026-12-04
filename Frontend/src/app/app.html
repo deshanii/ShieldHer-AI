@@ -47,8 +47,11 @@
                 <div class="label-row"><label for="scan-input">Message or link</label><button type="button" class="text-button" (click)="loadSample()" [disabled]="scanning()">Try a sample</button></div>
                 <textarea id="scan-input" name="scan-input" rows="5" maxlength="4000" [attr.dir]="'auto'" [ngModel]="input" (ngModelChange)="updateScanInput($event)" [disabled]="scanning()" placeholder="Paste the message or link here…"></textarea>
                 <div class="field">
-                  <label for="scan-screenshot">Screenshot (PNG, JPEG, or WebP, up to 8 MB)</label>
-                  <input id="scan-screenshot" type="file" accept="image/png,image/jpeg,image/webp" (change)="attachScanImage($event)" [disabled]="scanning()">
+                  @if (!scanImage()) {
+                    <label for="scan-screenshot">Screenshot (PNG, JPEG, or WebP, up to 8 MB)</label>
+                    <input id="scan-screenshot" type="file" accept="image/png,image/jpeg,image/webp" (change)="attachScanImage($event)" [disabled]="scanning()">
+                  }
+                  <div role="status">@if (scanImage()) { <strong>Screenshot attached</strong> }</div>
                   @if (loadingScanImage()) { <p role="status">Preparing screenshot…</p> }
                   @if (scanImageError()) { <p role="alert">{{ scanImageError() }}</p> }
                   @if (scanImage(); as image) {
@@ -118,9 +121,9 @@
                 }
                 <label for="scan-plan">{{ resultCopy[resultLanguage].incident }}</label>
                 <select id="scan-plan" [ngModel]="selectedScanPlan()" (ngModelChange)="selectedScanPlan.set($event)">
-                  @for (option of actionPlanOptions; track option[0]) { <option [ngValue]="option[0]">{{ option[1].label }}</option> }
+                  @for (option of actionPlanOptions; track option) { <option [ngValue]="option">{{ planContent(option, resultLanguage).label }}</option> }
                 </select>
-                <button type="button" class="primary" (click)="openActionPlan(selectedScanPlan())">{{ resultCopy[resultLanguage].plan }}</button>
+                <button type="button" class="primary" (click)="openActionPlan(selectedScanPlan(), resultLanguage)">{{ resultCopy[resultLanguage].plan }}</button>
               </div>
             </section>
           }
@@ -133,25 +136,32 @@
               <span class="practice-count" aria-live="polite">{{ foundFlags().length }} of {{ flagTotal }} found</span>
             </div>
             <p class="muted">Tap a phrase in this fictional job message to see what it tells you.</p>
+            <div class="field">
+              <label for="practice-language">Message language</label>
+              <select id="practice-language" [ngModel]="practiceLanguageOverride" (ngModelChange)="practiceLanguageOverride = $event">
+                <option [ngValue]="null">Use scanner language ({{ scannerLanguageLabel }})</option>
+                @for (item of languages; track item.id) { <option [ngValue]="item.id">{{ item.label }}</option> }
+              </select>
+            </div>
             <div class="practice-message">
               <p class="eyebrow">WhatsApp · Unknown sender</p>
-              <div class="phrase-list" lang="si">
+              <div class="phrase-list" [attr.lang]="practiceLanguage" [attr.dir]="practiceLanguage === 'ur' ? 'rtl' : 'ltr'">
                 @for (phrase of redFlagPhrases; track phrase.id) {
                   <button type="button" class="phrase" [class.found]="foundFlags().includes(phrase.id)"
                     [attr.aria-pressed]="selectedPhrase()?.id === phrase.id" (click)="inspectPhrase(phrase)">
                     @if (foundFlags().includes(phrase.id)) { <span aria-hidden="true">✓</span><span class="sr-only">Warning sign found. </span> }
-                    {{ phrase.text }}
+                    {{ phraseCopy(phrase).text }}
                   </button>
                 }
               </div>
             </div>
             <div aria-live="polite">
               @if (selectedPhrase(); as phrase) {
-                <p class="notice" lang="si">{{ phrase.feedback }}</p>
+                <p class="notice" [attr.lang]="practiceLanguage" dir="auto">{{ phraseCopy(phrase).feedback }}</p>
               }
             </div>
             <div class="button-row safety-actions">
-              <button type="button" class="secondary" (click)="openActionPlan('job')">View the fake job action plan</button>
+              <button type="button" class="secondary" (click)="openActionPlan('job', practiceLanguage)">View the fake job action plan</button>
             </div>
           </section>
           @if (practiceLoading()) { <p class="notice" role="status">Loading practice scenarios…</p> }
@@ -191,8 +201,8 @@
                 <div class="field">
                   <label for="plan-kind">Incident type</label>
                   <select id="plan-kind" [ngModel]="planKind()" (ngModelChange)="planKind.set($event)">
-                    @for (option of actionPlanOptions; track option[0]) {
-                      <option [value]="option[0]">{{ option[1].label }}</option>
+                    @for (option of actionPlanOptions; track option) {
+                      <option [value]="option">{{ planContent(option).label }}</option>
                     }
                   </select>
                 </div>
@@ -204,7 +214,7 @@
                 </div>
               </div>
               <p class="muted plan-progress" aria-live="polite">{{ completedPlanSteps }} of {{ currentPlan.steps.length }} steps complete</p>
-              <ul class="plan-steps">
+              <ul class="plan-steps" [attr.lang]="currentPlanLanguage">
                 @for (step of currentPlan.steps; track step; let index = $index) {
                   <li>
                     <label class="checkbox">
